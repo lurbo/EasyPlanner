@@ -1,7 +1,8 @@
-import { StyleSheet, View, Text, TextInput, Pressable } from 'react-native';
-import {useState} from 'react';
+import { StyleSheet, View, Text, TextInput, Pressable, Alert } from 'react-native';
+import {useState, useEffect} from 'react';
 import { Link } from 'expo-router';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { useLocalSearchParams, useRouter } from 'expo-router';
 
 
 const Settings = () => {              //naredi funkcijo za settings
@@ -9,29 +10,54 @@ const Settings = () => {              //naredi funkcijo za settings
   const [datum, setDatum] = useState(''); //spremenljivka za datum dogodka in za njegov set
   const [ura, setUra] = useState(''); //spremenljivka za uro dogodka in za njen set
 
+  const router = useRouter();
+  const { editIndex } = useLocalSearchParams();
+  const isEditing = editIndex !== undefined;
+
+  useEffect(() => {
+    if (isEditing) {
+      const naloziZaUrejanje = async () => {
+        const podatki = await AsyncStorage.getItem('dogodki');
+        if (podatki) {
+          const dogodki = JSON.parse(podatki);
+          const dogodekZaUrejanje = dogodki[editIndex];
+          if (dogodekZaUrejanje) {
+            setIme(dogodekZaUrejanje.ime);
+            setDatum(dogodekZaUrejanje.datum);
+            setUra(dogodekZaUrejanje.ura);
+          }
+        }
+      };
+      naloziZaUrejanje();
+    }
+  }, [editIndex]);
+
   const shraniDogodek = async () => { //po https://react-native-async-storage.github.io/2.0/API/
+    if (!ime.trim() || !datum.trim() || datum.length !== 10) {
+      Alert.alert('Napaka', 'vnesi prave podatke');
+      return;
+    }
 
-  const podatki = await AsyncStorage.getItem('dogodki'); //pridobi podatke
+    const podatki = await AsyncStorage.getItem('dogodki'); //pridobi podatke
+    let dogodki = podatki ? JSON.parse(podatki) : [];
 
-  let dogodki;
-  if (podatki){
-    dogodki = JSON.parse(podatki);
-  }
-  else {
-    dogodki = [];
-  }
+    if (isEditing) {
+      dogodki[editIndex] = { ime, datum, ura };
+    } else {
+      dogodki.push({ //izvozi
+        ime: ime,
+        datum: datum,
+        ura: ura
+      });
+    }
 
-  dogodki.push({ //izvozi
-    ime: ime,
-    datum: datum,
-    ura: ura
-  });
+    await AsyncStorage.setItem('dogodki', JSON.stringify(dogodki)); //iz tabele v text
 
-  await AsyncStorage.setItem('dogodki', JSON.stringify(dogodki)); //iz tabele v text
+    setIme(''); //vrne v prvotno vrednost oz izbrise iz vnosnega polja
+    setDatum('');
+    setUra('');
 
-  setIme(''); //vrne v prvotno vrednost oz izbrise iz vnosnega polja
-  setDatum('');
-  setUra('');
+    router.back();
   };
 
   return (
